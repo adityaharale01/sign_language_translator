@@ -22,3 +22,21 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python
+venv/
+backend/venv/
+__pycache__/
+*.pyc
+
+# Dataset
+dataset/
+data/
+
+# Environment files
+.env
+
+# Model files (optional if large)
+*.h5
+*.pt
+*.pth
