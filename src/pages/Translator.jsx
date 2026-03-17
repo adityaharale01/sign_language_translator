@@ -11,143 +11,168 @@ const [sign,setSign] = useState("")
 const [sentence,setSentence] = useState("")
 const [history,setHistory] = useState([])
 const [language,setLanguage] = useState("English")
-const [lastSign,setLastSign] = useState("")
 
+const lastLetterRef = useRef("")
+const stableCountRef = useRef(0)
+
+// dictionary (optional mapping)
 const dictionary = {
-
 hello:{English:"Hello",Marathi:"नमस्कार"},
 thanks:{English:"Thank you",Marathi:"धन्यवाद"},
-help:{English:"help",Marathi:"मदत"},
-yes:{English:"yes",Marathi:"हो"},
-no:{English:"no",Marathi:"नाही"}
-
+help:{English:"Help",Marathi:"मदत"},
+yes:{English:"Yes",Marathi:"हो"},
+no:{English:"No",Marathi:"नाही"}
 }
 
-// camera start
+/////////////////////////
+// 🎥 Camera start
+/////////////////////////
+
 useEffect(()=>{
 
 navigator.mediaDevices
 .getUserMedia({video:true})
 .then(stream=>{
+if(videoRef.current){
 videoRef.current.srcObject = stream
+}
 })
 
 },[])
 
-// detection loop
+/////////////////////////
+// 🔁 Detection loop
+/////////////////////////
+
 useEffect(()=>{
 
 const interval = setInterval(()=>{
-
 captureFrame()
-
-},400)
+},500)   // balanced speed
 
 return ()=>clearInterval(interval)
 
-},[language,lastSign])
+},[])
 
 function captureFrame(){
 
 const video = videoRef.current
 const canvas = canvasRef.current
 
-if(!video) return
+if(!video || video.readyState !== 4) return
 
 canvas.width = video.videoWidth
 canvas.height = video.videoHeight
 
 const ctx = canvas.getContext("2d")
-
 ctx.drawImage(video,0,0)
 
 const image = canvas.toDataURL("image/jpeg")
 
 sendFrame(image)
-
 }
 
+/////////////////////////
+// 🚀 Send frame
+/////////////////////////
+
 async function sendFrame(image){
+
+try{
 
 const base64 = image.split(",")[1]
 
 const response = await fetch("http://127.0.0.1:8000/predict",{
-
 method:"POST",
 headers:{ "Content-Type":"application/json" },
 body:JSON.stringify({image:base64})
-
 })
 
 const data = await response.json()
 
-if(!data.sign) return
+if(!data.letter) return
 
-if(data.sign !== lastSign){
+handleStablePrediction(data)
 
-const translated = dictionary[data.sign]?.[language] || data.sign
+}catch(err){
+console.error("Error:",err)
+}
+
+}
+
+/////////////////////////
+// 🧠 Stability logic (IMPORTANT)
+/////////////////////////
+
+function handleStablePrediction(data){
+
+const current = data.letter
+
+if(current === lastLetterRef.current){
+stableCountRef.current += 1
+}else{
+stableCountRef.current = 0
+}
+
+lastLetterRef.current = current
+
+// 🔥 Only accept if stable for 3 frames
+if(stableCountRef.current >= 2){
+
+const translated = dictionary[current]?.[language] || current
 
 setSign(translated)
 
-buildSentence(translated)
+// backend already builds word
+setSentence(data.sign)
 
+// 🔊 speak only once
 speak(translated)
 
-setLastSign(data.sign)
-
+stableCountRef.current = 0
 }
 
 }
 
-// smart sentence builder
-function buildSentence(word){
+/////////////////////////
+// 🔊 Voice
+/////////////////////////
 
-setSentence(prev => {
-
-let updated = prev + " " + word
-
-// grammar rules
-updated = updated
-.replace("hello i", "Hello I")
-.replace("i am", "I am")
-.replace("help me", "help me")
-.replace("yes i", "Yes I")
-
-return updated
-
-})
-
-}
-
-// voice
 function speak(text){
 
 const speech = new SpeechSynthesisUtterance(text)
-
 speech.lang = language==="Marathi" ? "mr-IN" : "en-US"
 
+window.speechSynthesis.cancel()
 window.speechSynthesis.speak(speech)
 
 }
 
-// clear sentence
+/////////////////////////
+// 🧹 Clear sentence
+/////////////////////////
+
 function clearSentence(){
 
 if(sentence.trim() !== ""){
-
 setHistory(prev => [sentence, ...prev])
-
 }
 
 setSentence("")
+
 }
 
-// clear history
+/////////////////////////
+// 🧹 Clear history
+/////////////////////////
+
 function clearHistory(){
-
 setHistory([])
-
 }
+
+/////////////////////////
+// 🎨 UI
+/////////////////////////
 
 return(
 
@@ -196,27 +221,17 @@ className="bg-gray-800 p-8 rounded-2xl space-y-6 shadow-xl"
 >
 
 <div>
-
-<h3 className="text-gray-400">
-Detected Sign
-</h3>
-
+<h3 className="text-gray-400">Detected Letter</h3>
 <p className="text-3xl font-bold">
 {sign || "Waiting..."}
 </p>
-
 </div>
 
 <div>
-
-<h3 className="text-gray-400">
-Sentence
-</h3>
-
+<h3 className="text-gray-400">Word / Sentence</h3>
 <p className="text-xl min-h-[60px]">
 {sentence || "..."}
 </p>
-
 </div>
 
 <div className="flex gap-3">
@@ -233,10 +248,8 @@ value={language}
 onChange={(e)=>setLanguage(e.target.value)}
 className="bg-black border border-gray-700 p-2 rounded-lg"
 >
-
 <option>English</option>
 <option>Marathi</option>
-
 </select>
 
 </div>
