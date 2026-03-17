@@ -13,9 +13,8 @@ const [history,setHistory] = useState([])
 const [language,setLanguage] = useState("English")
 
 const lastLetterRef = useRef("")
-const stableCountRef = useRef(0)
+const stableCountRef = useRef(0) 
 
-// dictionary (optional mapping)
 const dictionary = {
 hello:{English:"Hello",Marathi:"नमस्कार"},
 thanks:{English:"Thank you",Marathi:"धन्यवाद"},
