@@ -12,16 +12,9 @@ const [sentence,setSentence] = useState("")
 const [history,setHistory] = useState([])
 const [language,setLanguage] = useState("English")
 
+// 🔥 stability + duplicate control
+const predictionHistoryRef = useRef([])
 const lastLetterRef = useRef("")
-const stableCountRef = useRef(0) 
-
-const dictionary = {
-hello:{English:"Hello",Marathi:"नमस्कार"},
-thanks:{English:"Thank you",Marathi:"धन्यवाद"},
-help:{English:"Help",Marathi:"मदत"},
-yes:{English:"Yes",Marathi:"हो"},
-no:{English:"No",Marathi:"नाही"}
-}
 
 /////////////////////////
 // 🎥 Camera start
@@ -47,7 +40,7 @@ useEffect(()=>{
 
 const interval = setInterval(()=>{
 captureFrame()
-},500)   // balanced speed
+},500)   // ⚡ faster response
 
 return ()=>clearInterval(interval)
 
@@ -89,6 +82,8 @@ body:JSON.stringify({image:base64})
 
 const data = await response.json()
 
+console.log("Backend:", data)
+
 if(!data.letter) return
 
 handleStablePrediction(data)
@@ -100,41 +95,54 @@ console.error("Error:",err)
 }
 
 /////////////////////////
-// 🧠 Stability logic (IMPORTANT)
+// 🧠 Stability logic
 /////////////////////////
 
 function handleStablePrediction(data){
 
 const current = data.letter
 
-if(current === lastLetterRef.current){
-stableCountRef.current += 1
-}else{
-stableCountRef.current = 0
+// add to buffer
+predictionHistoryRef.current.push(current)
+
+// keep last 5 predictions
+if(predictionHistoryRef.current.length > 5){
+predictionHistoryRef.current.shift()
 }
 
-lastLetterRef.current = current
+// count frequency
+const freq = {}
+predictionHistoryRef.current.forEach(l=>{
+freq[l] = (freq[l] || 0) + 1
+})
 
-// 🔥 Only accept if stable for 3 frames
-if(stableCountRef.current >= 2){
+// find most frequent letter
+let stable = ""
+let max = 0
 
-const translated = dictionary[current]?.[language] || current
+for(let key in freq){
+if(freq[key] > max){
+max = freq[key]
+stable = key
+}
+}
 
-setSign(translated)
+// 🔥 accept only stable predictions
+if(max >= 3 && stable !== lastLetterRef.current){
 
-// backend already builds word
-setSentence(data.sign)
+setSign(stable)
 
-// 🔊 speak only once
-speak(translated)
+// 🔥 update sentence in sync
+setSentence(prev => prev + stable)
 
-stableCountRef.current = 0
+lastLetterRef.current = stable
+
 }
 
 }
 
 /////////////////////////
-// 🔊 Voice
+// 🔊 Voice (optional)
 /////////////////////////
 
 function speak(text){
@@ -158,6 +166,8 @@ setHistory(prev => [sentence, ...prev])
 }
 
 setSentence("")
+lastLetterRef.current = ""
+predictionHistoryRef.current = []
 
 }
 
